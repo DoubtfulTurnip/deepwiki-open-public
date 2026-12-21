@@ -1,50 +1,43 @@
-# DeepWiki-Open (Grok-Wiki)
+# DeepWiki Open
 
-> Native MCP and external documentation support are documented in [docs/NATIVE_MCP_AND_COLLECTIONS.md](docs/NATIVE_MCP_AND_COLLECTIONS.md). Use the **Collections & MCP** page to ingest standalone documentation or attach it to a repository, and configure the built-in Streamable HTTP MCP endpoint.
+A self-hosted web app that turns a source repository into a browsable wiki. It builds a retrieval index, generates documentation and Mermaid diagrams, and lets you ask questions about the indexed code. It supports GitHub, GitLab, Bitbucket and local repositories.
 
-<img width="1536" height="1024" alt="grok-wiki" src="https://github.com/user-attachments/assets/1f569784-d1c8-479d-9a99-d3ef4ad3ec84" />
+This is an independent fork of [AsyncFuncAI/deepwiki-open](https://github.com/AsyncFuncAI/deepwiki-open). Upstream’s README now promotes the separate Grok Wiki download, while its open-source repository continues to receive fixes and ships a Kubernetes chart. This fork focuses on the self-hosted browser app and Docker Compose. It neither downloads nor requires Grok Wiki, and the upstream Helm chart is not included here.
 
-**DeepWiki** is my own implementation attempt of DeepWiki, automatically creates beautiful, interactive wikis for any GitHub, GitLab, or BitBucket repository! Just enter a repo name, and DeepWiki will:
+## What this fork adds
 
-1. Analyze the code structure
-2. Generate comprehensive documentation
-3. Create visual diagrams to explain how everything works
-4. Organize it all into an easy-to-navigate wiki
-5. Generate codemap for code-centric guided tours
+- **Native MCP:** The backend serves Streamable HTTP at `/mcp/` without a separate bridge. It supports scoped read/write API keys and retains compatible names for existing repository tools.
+- **Documentation collections:** Index external documentation on its own or attach it to a repository. The crawler prefers `llms.txt`, then a sitemap or a bounded HTML crawl. Optional Docling Serve integration handles supported PDFs, office documents and images.
+- **Improved Mermaid rendering:** Diagram input is normalized before rendering so common model-generated formatting errors are less likely to break a wiki page.
+- **Fork-specific container publishing:** A manually dispatched GitHub Actions workflow checks the image and tests API and UI startup without network access before publishing a Linux amd64 image to GHCR.
 
-[!["Buy Me A Coffee"](https://www.buymeacoffee.com/assets/img/custom_images/orange_img.png)](https://buymeacoffee.com/sheing)
-[![Tip in Crypto](https://tip.md/badge.svg)](https://tip.md/sng-asyncfunc)
-[![Twitter/X](https://img.shields.io/badge/Twitter-1DA1F2?style=for-the-badge&logo=twitter&logoColor=white)](https://x.com/sashimikun_void)
-[![Discord](https://img.shields.io/badge/Discord-7289DA?style=for-the-badge&logo=discord&logoColor=white)](https://discord.com/invite/VQMBGR8u5v)
+See [Native MCP and documentation collections](docs/NATIVE_MCP_AND_COLLECTIONS.md) for configuration, tools and crawler behavior.
 
-[English](./README.md) | [简体中文](./README.zh.md) | [繁體中文](./README.zh-tw.md) | [日本語](./README.ja.md) | [Español](./README.es.md) | [한국어](./README.kr.md) | [Tiếng Việt](./README.vi.md) | [Português Brasileiro](./README.pt-br.md) | [Français](./README.fr.md) | [Русский](./README.ru.md)
+## Run locally with Docker
 
-## Deepwiki-Open 2.0 (Grok Wiki is now live)
+Install Docker with the Compose plugin. Clone this repository and put your chosen model provider and embedding credentials in an untracked `.env` in the project root. For example, the bundled default configuration uses Google for generation and OpenAI for embeddings:
 
-- **Download at** https://grok-wiki.com
+```dotenv
+GOOGLE_API_KEY=your_google_api_key
+OPENAI_API_KEY=your_openai_api_key
+```
 
+Choose a model available to your account and review [API and model configuration](api/README.md) for other providers and settings. For local inference, see the [Ollama guide](Ollama-instruction.md). Then build and run:
 
+```sh
+docker compose up -d --build
+```
 
-https://github.com/user-attachments/assets/48d1e60a-eb91-4c05-a5a8-3624ffb79fb1
+Open [the web UI](http://localhost:3000) and add a repository. The backend health check is [http://localhost:8001/health](http://localhost:8001/health). The standard Compose setup keeps indexed repositories, generated wikis and collections under `~/.adalflow`.
 
+Alternatively, pull an already published Linux amd64 image from the [GitHub Container Registry package](https://github.com/DoubtfulTurnip/deepwiki-open-public/pkgs/container/deepwiki-open-public). Use the version’s full digest for a repeatable deployment. The included Compose file builds from source; if you use the package instead, substitute the image in your own Compose file and keep a persistent mount at `/root/.adalflow`.
 
+## Before exposing it outside your machine
 
-## 🤝 Contributing
+The example Compose file publishes both ports on the Docker host. Keep them on a trusted network, or bind them to loopback and put an authenticated TLS reverse proxy in front. The application’s shared authorization code is not a substitute for that boundary. If MCP is enabled, disable anonymous reads unless you explicitly need them, set the allowed hosts and origins, and give clients the narrowest key they need. Do not commit provider credentials or repository tokens; only give repository tokens read access to the repositories you intend to index. Use a model provider approved to process the code and documentation you index.
 
-Contributions are welcome! Feel free to:
-- Open issues for bugs or feature requests
-- Submit pull requests to improve the code
-- Share your feedback and ideas
+## Development
 
-## 📄 License
+The web app is in `src/` and the Python API in `api/`. Run `npm ci --legacy-peer-deps` and `npm run test:frontend` for the frontend tests. See the [API setup](api/README.md) and [test guide](tests/README.md) for Python dependencies and tests.
 
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
-
-## ⭐ Star History
-
-[![Star History Chart](https://api.star-history.com/svg?repos=AsyncFuncAI/deepwiki-open&type=Date)](https://star-history.com/#AsyncFuncAI/deepwiki-open&Date)
-
-
-## About this source copy
-
-This independent source snapshot is based on [AsyncFuncAI/deepwiki-open](https://github.com/AsyncFuncAI/deepwiki-open). It preserves the upstream MIT notice and documentation. Use the included Dockerfiles or Compose files to build this source; no registry image is published from this repository.
+Contributions and bug reports for this fork are welcome in this repository. The project retains its upstream [MIT licence](LICENSE).
