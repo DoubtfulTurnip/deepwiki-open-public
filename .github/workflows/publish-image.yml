@@ -1,0 +1,70 @@
+name: Publish DeepWiki Open image
+on:
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: deepwiki-open-public-image
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.repository == 'DoubtfulTurnip/deepwiki-open-public' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/doubtfulturnip/deepwiki-open-public
+    steps:
+      - name: Check out public source
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Build amd64 image from public checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker build --platform linux/amd64 \
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --label "org.opencontainers.image.licenses=MIT" \
+            -t "$IMAGE:sha-$GITHUB_SHA" .
+      - name: Inspect built image and smoke test without network or secrets
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="$IMAGE:sha-$GITHUB_SHA"
+          id="$(docker create --network none "$tag")"
+          trap 'docker rm -f "$id" >/dev/null' EXIT
+          test "$(docker image inspect "$tag" --format '{{.Os}}/{{.Architecture}}')" = linux/amd64
+          docker image inspect "$tag" --format '{{json .Config.Env}}' | python3 ci/check-public-image.py config
+          docker export "$id" | python3 ci/check-public-image.py filesystem
+          docker start "$id" >/dev/null
+          for attempt in {1..40}; do
+            if docker exec "$id" sh -c \
+              'curl -fsS --max-time 3 http://127.0.0.1:8001/health | grep -q deepwiki-api && curl -fsS --max-time 3 -o /dev/null http://127.0.0.1:3000/'; then
+              echo "Backend and frontend passed network-isolated startup smoke."
+              exit 0
+            fi
+            sleep 3
+          done
+          echo 'Backend or frontend did not start in time.' >&2
+          docker logs --tail 15 "$id" >&2
+          exit 1
+      - name: Push the tested image to GHCR
+        shell: bash
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          export DOCKER_CONFIG
+          DOCKER_CONFIG="$(mktemp -d)"
+          trap 'docker logout ghcr.io >/dev/null 2>&1 || true; rm -rf "$DOCKER_CONFIG"' EXIT
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          unset GHCR_TOKEN
+          tag="$IMAGE:sha-$GITHUB_SHA"
+          docker push "$tag" | tee "$RUNNER_TEMP/deepwiki-push.log"
+          digest="$(sed -nE 's/.*digest: (sha256:[a-f0-9]{64}).*/\1/p' "$RUNNER_TEMP/deepwiki-push.log" | tail -n1)"
+          test -n "$digest"
+          docker buildx imagetools inspect "$IMAGE@$digest"
+          printf 'Published immutable image: \x60%s@%s\x60\n' "$IMAGE" "$digest" >> "$GITHUB_STEP_SUMMARY"

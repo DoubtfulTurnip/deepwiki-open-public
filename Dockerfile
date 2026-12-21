@@ -74,6 +74,7 @@ COPY --from=py_deps /api/.venv /opt/venv
 RUN mkdir -p "$TIKTOKEN_CACHE_DIR" && \
     python -c "import tiktoken; tiktoken.get_encoding('cl100k_base')"
 COPY api/ ./api/
+COPY LICENSE /usr/share/licenses/deepwiki-open/LICENSE
 
 # Copy Node app
 COPY --from=node_builder /app/public ./public

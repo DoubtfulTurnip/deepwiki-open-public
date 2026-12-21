@@ -39,7 +39,7 @@ api/__pycache__/
 api/*.pyc
 
 # Environment variables
-# .env is now allowed to be included in the build
+# Never send a local environment file into a public image build
 .env.local
 .env.development.local
 .env.test.local
@@ -58,3 +58,8 @@ LICENSE
 screenshots/
 *.md
 !api/README.md
+
+# Public-image build exclusions
+**/.env*
+**/*.bak
+!LICENSE
